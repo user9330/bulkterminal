@@ -150,13 +150,25 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
 
             reindex();
             refreshView();
+
+            // 焦点态必须在 rebuild 前读取（rebuild 会清 flag）：只恢复「原本就在输入」的那个框。
+            // 若无条件恢复，点击按钮等操作触发的快照会把焦点从按钮抢到搜索框，
+            // 搜索框凭空获得光标（闪烁）——真机上表现为文字闪烁。
+            var searchHadFocus = searchField.isFocused();
+            var thresholdHadFocus = thresholdBox.isFocused();
+
             rebuildWidgets();
 
             // AE2 populateScreen 每次 init 都强制 setFocused(false)，快照驱动的 rebuildWidgets
-            // 会把搜索框焦点掐断（正在输入时快照到达即丢焦点）。setInitialFocus 同时恢复
-            // Screen 级焦点（键盘事件派发可达）与控件焦点；已聚焦时为 no-op，无害。
-            if (!searchField.isFocused()) {
+            // 会把正在输入的框焦点掐断。setInitialFocus 同时恢复 Screen 级焦点（键盘事件
+            // 派发可达）与控件焦点；仅当该框 rebuild 前就持有焦点时才恢复，
+            // 焦点在别处（如刚点过的按钮）时不抢，顺带补上阈值框。
+            if (searchHadFocus && !searchField.isFocused()) {
                 this.setInitialFocus(searchField);
+            }
+
+            if (thresholdHadFocus && !thresholdBox.isFocused()) {
+                this.setInitialFocus(thresholdBox);
             }
         }
 
