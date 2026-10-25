@@ -151,6 +151,13 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
             reindex();
             refreshView();
             rebuildWidgets();
+
+            // AE2 populateScreen 每次 init 都强制 setFocused(false)，快照驱动的 rebuildWidgets
+            // 会把搜索框焦点掐断（正在输入时快照到达即丢焦点）。setInitialFocus 同时恢复
+            // Screen 级焦点（键盘事件派发可达）与控件焦点；已聚焦时为 no-op，无害。
+            if (!searchField.isFocused()) {
+                this.setInitialFocus(searchField);
+            }
         }
 
         // 滚动条被拖拽/滚轮后（captureMouseWheel=true，全屏滚轮都归它），同步重建行按钮
