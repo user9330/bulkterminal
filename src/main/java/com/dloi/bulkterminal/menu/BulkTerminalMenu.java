@@ -109,6 +109,26 @@ public class BulkTerminalMenu extends MEStorageMenu {
         return false;
     }
 
+    /**
+     * 隐藏可合成物品（服务端源头开关）。
+     *
+     * <p>AE2 终端会把「网络里可合成但从未存入」的物品以 craftable 状态推入列表，
+     * 大宗终端因此被大量无关物品淹没。这里在服务端源头关闭：
+     * {@code getCraftablesFromGrid} 返回空集，纯可合成条目不再同步到客户端；
+     * 已有的纯可合成条目会被增量更新标记为不可用（存量 0 且不可合成），
+     * 客户端 Repo 自动移除，无残留。
+     *
+     * <p>大宗盘已接管（有存量）的物品走 availableStacks 存量链路，不受影响，
+     * 照常显示——即「除非大宗磁盘中已经存在的」。
+     *
+     * <p>副作用：条目不再显示「可合成」角标，也无法从本终端发起自动合成
+     * （与界面移除 VIEW_MODE 按钮的取向一致）。
+     */
+    @Override
+    protected boolean showsCraftables() {
+        return false;
+    }
+
     // ===== 界面调用的公共入口：客户端转发，服务端由 action 处理 =====
 
     public void panelRefresh() {
