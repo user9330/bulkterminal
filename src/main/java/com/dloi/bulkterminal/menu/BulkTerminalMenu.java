@@ -114,9 +114,8 @@ public class BulkTerminalMenu extends MEStorageMenu {
      *
      * <p>AE2 终端会把「网络里可合成但从未存入」的物品以 craftable 状态推入列表，
      * 大宗终端因此被大量无关物品淹没。这里在服务端源头关闭：
-     * {@code getCraftablesFromGrid} 返回空集，纯可合成条目不再同步到客户端；
-     * 已有的纯可合成条目会被增量更新标记为不可用（存量 0 且不可合成），
-     * 客户端 Repo 自动移除，无残留。
+     * {@code getCraftablesFromGrid} 返回空集，纯可合成条目从首个同步包起
+     * 就不再下发到客户端（菜单每次打开都新建实例，无需增量清除，天然无残留）。
      *
      * <p>大宗盘已接管（有存量）的物品走 availableStacks 存量链路，不受影响，
      * 照常显示——即「除非大宗磁盘中已经存在的」。
