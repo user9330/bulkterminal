@@ -692,6 +692,9 @@ public final class PanelOps {
             if (accepted > 0) {
                 moved.add(Component.translatable("gui.bulkterminal.status_moved_item",
                         key.getDisplayName().getString(), accepted, target.hostDesc()).getString());
+                if (target.entry() != null) {
+                    marker(part).refreshAndSave(target.entry());
+                }
             }
 
             if (accepted < amount) {
@@ -917,6 +920,9 @@ public final class PanelOps {
             if (accepted > 0) {
                 moved.add(Component.translatable("gui.bulkterminal.status_moved_item",
                         key.getDisplayName().getString(), accepted, target.hostDesc()).getString());
+                if (target.entry() != null) {
+                    marker(part).refreshAndSave(target.entry());
+                }
             }
 
             if (accepted < amount) {
