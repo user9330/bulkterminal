@@ -1,10 +1,17 @@
 package com.dloi.bulkterminal.client;
 
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 
 import org.slf4j.Logger;
@@ -12,14 +19,19 @@ import org.slf4j.LoggerFactory;
 
 import appeng.api.config.ActionItems;
 import appeng.api.config.Settings;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.me.common.MEStorageScreen;
+import appeng.client.gui.me.common.Repo;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.VerticalButtonBar;
+import appeng.menu.me.common.GridInventoryEntry;
 
 import com.dloi.bulkterminal.menu.BulkTerminalMenu;
+import com.dloi.bulkterminal.net.PanelClientState;
 
 /**
  * 大宗终端的客户端界面。
@@ -47,6 +59,19 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
 
     private ActionButton settingsButton;
     private BulkManageButton manageButton;
+
+    /** 服务端同步的「被标记物品」集合（数量 0 也显示）。 */
+    private final Set<AEKey> markedItems = new HashSet<>();
+    /** 上次每个物品数量是否为 0（抖动检测）。 */
+    private final Map<AEKey, Boolean> lastZero = new HashMap<>();
+    /** 每个物品的 0↔非0 翻转次数。 */
+    private final Map<AEKey, Integer> flipCounts = new HashMap<>();
+    /** 已判定为抖动的物品（固定沉底）。 */
+    private final Set<AEKey> pinnedBottom = new HashSet<>();
+    /** Repo 原本的 view 更新监听器（链式保留）。 */
+    private Runnable originalViewListener;
+    /** 是否已链式接管 Repo 的 view 更新监听器（防 init 重入重复链接导致递归）。 */
+    private boolean viewListenerChained;
 
     public BulkTerminalScreen(BulkTerminalMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
@@ -105,6 +130,9 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
 
         // 「打开指南」按钮渲染置顶 + 点击最先命中（见 BTScreens）
         raiseHelpButton();
+
+        menu.panelRefresh();   // 请求一次快照，拿到被标记物品集合
+        chainViewListener();   // 链式接管 Repo 的 view 更新监听器
     }
 
     @Override
@@ -190,6 +218,113 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
         } catch (Throwable t) {
             LOGGER.warn("访问 AE2 垂直按钮栏失败", t);
             return null;
+        }
+    }
+
+    /** 链式接管 Repo.view 更新监听器：保留原监听器（updateScrollbar），追加我们的沉底逻辑。 */
+    private void chainViewListener() {
+        if (viewListenerChained) {
+            return;
+        }
+        viewListenerChained = true;
+
+        try {
+            var field = Repo.class.getDeclaredField("updateViewListener");
+            field.setAccessible(true);
+            originalViewListener = (Runnable) field.get(repo);
+            // 只有成功捕获原监听器才接管；失败则保持 AE2 原监听器，本模组功能安全降级
+            repo.setUpdateViewListener(this::onViewUpdated);
+        } catch (Throwable t) {
+            originalViewListener = null;
+        }
+    }
+
+    private void onViewUpdated() {
+        // 先补假条目，滚动条范围才能计入数量 0 的物品
+        stabilizeView();
+        if (originalViewListener != null) {
+            originalViewListener.run();
+        }
+    }
+
+    /** 反射读取 Repo 的 view 列表（字段名 "view"，AE2 两版一致）。失败返回 null（降级不做事）。 */
+    @SuppressWarnings("unchecked")
+    @org.jetbrains.annotations.Nullable
+    private List<GridInventoryEntry> getView() {
+        try {
+            var field = Repo.class.getDeclaredField("view");
+            field.setAccessible(true);
+            return (List<GridInventoryEntry>) field.get(repo);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 从管理界面快照刷新「被标记物品」集合（filterId 非空的行）。 */
+    private void refreshMarkedItems() {
+        markedItems.clear();
+        var snapshot = PanelClientState.peek();
+        for (var row : snapshot.rows()) {
+            if (!row.filterId().isEmpty()) {
+                var key = itemKeyById(row.filterId());
+                if (key != null) {
+                    markedItems.add(key);
+                }
+            }
+        }
+    }
+
+    /** 字符串物品 ID → AEItemKey（解析失败返回 null）。 */
+    private static AEItemKey itemKeyById(String id) {
+        try {
+            var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).orElse(null);
+            return item == null ? null : AEItemKey.of(item.getDefaultInstance());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 需求 2 + 3：补充数量 0 的被标记物品、检测抖动、把抖动物品沉底。 */
+    private void stabilizeView() {
+        var view = getView();
+        if (view == null) {
+            return;
+        }
+
+        refreshMarkedItems();
+
+        // 需求 2：被标记但不在 view 里（数量 0）的物品，补一个 storedAmount=0 的占位条目
+        for (var key : markedItems) {
+            boolean present = false;
+            for (var e : view) {
+                if (key.equals(e.getWhat())) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                view.add(new GridInventoryEntry(-1, key, 0, 0, false));
+            }
+        }
+
+        // 需求 3：检测 0↔非0 翻转，累计 2 次即判定为抖动
+        for (var entry : view) {
+            var key = entry.getWhat();
+            boolean isZero = entry.getStoredAmount() == 0;
+            Boolean prev = lastZero.get(key);
+            if (prev != null && prev != isZero) {
+                int n = flipCounts.merge(key, 1, Integer::sum);
+                if (n >= 2) {
+                    pinnedBottom.add(key);
+                }
+            }
+            lastZero.put(key, isZero);
+        }
+
+        // 需求 3 + 4：稳定排序，抖动物品沉底，其余保持 AE2 原序。
+        // 但暂停（按住 Shift）时与 AE2 一致不重排，避免误点击。
+        if (!repo.isPaused()) {
+            view.sort(Comparator.comparing(e -> pinnedBottom.contains(e.getWhat())));
         }
     }
 
