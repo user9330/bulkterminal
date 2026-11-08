@@ -11,7 +11,7 @@ import java.util.Set;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
 import org.slf4j.Logger;
@@ -277,7 +277,7 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
     /** 字符串物品 ID → AEItemKey（解析失败返回 null）。 */
     private static AEItemKey itemKeyById(String id) {
         try {
-            var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).orElse(null);
+            var item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(null);
             return item == null ? null : AEItemKey.of(item.getDefaultInstance());
         } catch (Throwable t) {
             return null;

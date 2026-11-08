@@ -31,7 +31,7 @@ import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.GridInventoryEntry;
-import appeng.util.Icon;
+import appeng.client.gui.Icon;
 
 import com.dloi.bulkterminal.menu.BulkTerminalMenu;
 import com.dloi.bulkterminal.net.PanelClientState;
