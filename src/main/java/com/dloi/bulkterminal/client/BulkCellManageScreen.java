@@ -28,8 +28,10 @@ import appeng.client.gui.style.Blitter;
 import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
+import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.GridInventoryEntry;
+import appeng.util.Icon;
 
 import com.dloi.bulkterminal.menu.BulkTerminalMenu;
 import com.dloi.bulkterminal.net.PanelClientState;
@@ -528,7 +530,7 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
 
     private void addBackButton() {
         var label = menu.getHost().getMainMenuIcon().getHoverName();
-        widgets.add("back", new ManageBackButton(label, btn -> returnToParent()));
+        widgets.add("back", new TabButton(Icon.BACK, label, btn -> returnToParent()));
     }
 
     private void buildStaticWidgets() {
