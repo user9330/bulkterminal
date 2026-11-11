@@ -286,6 +286,12 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
 
     /** 需求 2 + 3：补充数量 0 的被标记物品、检测抖动、把抖动物品沉底。 */
     private void stabilizeView() {
+        // 搜索时跳过：搜索会按关键词过滤 view，此时「不在 view 里」不等于「无库存」，
+        // 补假条目会把仍有库存、只是被搜索过滤掉的物品误补成 0 数量。
+        if (!repo.getSearchString().isEmpty()) {
+            return;
+        }
+
         var view = getView();
         if (view == null) {
             return;
