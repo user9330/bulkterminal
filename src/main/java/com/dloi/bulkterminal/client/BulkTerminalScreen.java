@@ -81,6 +81,10 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
     public void init() {
         super.init();
 
+        // 标记槽始终为空，悬停提示说明用途（走 AppEngSlot 的 empty tooltip）
+        menu.getMarkSlot().setEmptyTooltip(
+                () -> List.of(Component.literal("拖拽物品到此处打标记")));
+
         if (settingsButton == null) {
             settingsButton = new ActionButton(ActionItems.TERMINAL_SETTINGS, this::openSettings);
         }

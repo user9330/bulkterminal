@@ -2,6 +2,12 @@
   "$schema": "../schema.json",
   "includes": ["terminal.json"],
   "helpTopic": "bulkterminal:bulk_terminal.md",
+  "slots": {
+    "bulkterminal:mark_slot": {
+      "left": 171,
+      "top": 0
+    }
+  },
   "terminalStyle": {
     "supportsAutoCrafting": false
   }

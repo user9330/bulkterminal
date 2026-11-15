@@ -951,6 +951,40 @@ public final class PanelOps {
         }
     }
 
+    // ===== JEI 拖拽标记 =====
+
+    /**
+     * 从「标记槽」拖入物品时调用：把物品标记到优先级最高的空闲大宗盘。
+     *
+     * <p>选盘顺序与「一键转移（自动版）」的占盘逻辑一致（见 {@link #transferAuto}）：
+     * 筛出有挂载条目且空闲可标记（{@link BulkCellState#canFitInsideCell}）的盘，
+     * 按优先级降序取第一块，交给 {@link BulkCellMarker#mark} 写入标记并重新挂载。
+     */
+    public static void markToFreeCell(BulkTerminalPart part, @Nullable ServerPlayer player, AEItemKey key) {
+        var freeCells = new ArrayList<PanelStack>();
+        for (var ps : enumerate(part)) {
+            if (ps.entry() != null && BulkCellState.canFitInsideCell(ps.stack())) {
+                freeCells.add(ps);
+            }
+        }
+        freeCells.sort(Comparator.comparingInt(PanelStack::priority).reversed());
+
+        if (freeCells.isEmpty()) {
+            feedback(part, player, List.of(), List.of("没有可标记的空闲大宗盘"));
+            return;
+        }
+
+        var target = freeCells.get(0);
+        if (!marker(part).mark(target.entry(), key)) {
+            feedback(part, player, List.of(), List.of("标记失败：找不到可标记的空闲大宗盘"));
+            return;
+        }
+
+        invalidate(part);
+        feedback(part, player, List.of(
+                "已将 " + key.getDisplayName().getString() + " 标记到 " + target.hostDesc()), List.of());
+    }
+
     // ===== 杂项 =====
 
     /**

@@ -7,12 +7,17 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.ITerminalHost;
 import appeng.menu.me.common.MEStorageMenu;
+import appeng.menu.slot.FakeSlot;
+import appeng.util.ConfigInventory;
 
 import com.dloi.bulkterminal.BulkTerminal;
 import com.dloi.bulkterminal.definition.BTMenus;
+import com.dloi.bulkterminal.definition.BTSlotSemantics;
 import com.dloi.bulkterminal.part.BulkTerminalPart;
 import com.dloi.bulkterminal.storage.PanelOps;
 
@@ -38,8 +43,18 @@ public class BulkTerminalMenu extends MEStorageMenu {
     private static final String ACT_SET_AUTO_MARK = "panelSetAutoMark";
     private static final String ACT_SET_THRESHOLD = "panelSetThreshold";
 
+    /**
+     * 界面上的「标记槽」：玩家从 JEI 拖拽物品到此处时，客户端经
+     * {@link FakeSlot#setFilterTo} 发送 SET_FILTER，服务端由 {@link #setFilter} 拦截
+     * 并打标记到优先级最高的空闲大宗盘（槽位本身不回写 filter）。
+     */
+    private final FakeSlot markSlot;
+
     public BulkTerminalMenu(int id, Inventory playerInventory, ITerminalHost host) {
         super(BTMenus.BULK_TERMINAL.get(), id, playerInventory, host);
+
+        this.markSlot = new FakeSlot(ConfigInventory.configTypes(1).build().createMenuWrapper(), 0);
+        this.addSlot(this.markSlot, BTSlotSemantics.MARK_SLOT);
 
         safeAction(ACT_REFRESH, Void.class, v -> {
             // 打开「压缩管理」= 新会话：丢弃旧行序，按最新状态重排。
@@ -126,6 +141,27 @@ public class BulkTerminalMenu extends MEStorageMenu {
     @Override
     protected boolean showsCraftables() {
         return false;
+    }
+
+    /**
+     * 拦截 JEI 拖拽到「标记槽」产生的 SET_FILTER：把物品标记到优先级最高的空闲大宗盘，
+     * 不回写该槽自身的 filter（槽位始终保持为空，仅作拖拽落点）。
+     */
+    @Override
+    public void setFilter(int slotIndex, ItemStack item) {
+        if (slotIndex == markSlot.index) {
+            var key = AEItemKey.of(item);
+            if (key != null) {
+                PanelOps.markToFreeCell(part(), player(), key);
+            }
+            return;
+        }
+        super.setFilter(slotIndex, item);
+    }
+
+    /** 供客户端界面设置悬停提示（标记槽始终为空，走 empty tooltip）。 */
+    public FakeSlot getMarkSlot() {
+        return markSlot;
     }
 
     // ===== 界面调用的公共入口：客户端转发，服务端由 action 处理 =====
