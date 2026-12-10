@@ -2,6 +2,8 @@
 
 [中文文档（简体中文）](README_zh.md)
 
+[压缩管理界面图片重绘指南（中文）](docs/manage-ui-resources.md)
+
 A MEGA Cells addon: provides the "Bulk Terminal", designed to improve the bulk-storage experience.
 
 - Mod ID: `bulkterminal`

@@ -24,14 +24,14 @@
       "height": 20
     },
     "search": {
-      "$comment": "AE2 原生 AETextField 搜索框：WidgetContainer 按本条目 move/resize。高度必须 12（原生边框贴图高度），宽度必须 ≤128（中段贴图最宽 126，超宽会与右端帽脱节）",
+      "$comment": "本模组 BTTextField 搜索框（视觉为 bulkterminal:manage_text_field）：WidgetContainer 按本条目 move/resize。高度必须 12（边框贴图高度），宽度必须 ≤128（中段贴图最宽 126，超宽会与右端帽脱节）",
       "left": 8,
       "top": 64,
       "width": 126,
       "height": 12
     },
     "threshold": {
-      "$comment": "AE2 原生 AETextField 保留阈值输入框（addTextField 原生注册）；高度必须 12",
+      "$comment": "本模组 BTTextField 保留阈值输入框（视觉同为 bulkterminal:manage_text_field）；高度必须 12",
       "left": 148,
       "top": 22,
       "width": 52,
@@ -43,7 +43,7 @@
       "top": 0
     },
     "scrollbar": {
-      "$comment": "AE2 Scrollbar：装卡按钮右侧的行区滚动条，高度由代码按行区设定",
+      "$comment": "AE2 Scrollbar 行为 + 本模组 bulkterminal:manage_scroller 皮肤：装卡按钮右侧的行区滚动条，高度由代码按行区设定",
       "left": 214,
       "top": 88
     }

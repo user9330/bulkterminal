@@ -3,15 +3,12 @@ package com.dloi.bulkterminal.client;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
 import org.slf4j.Logger;
@@ -19,7 +16,6 @@ import org.slf4j.LoggerFactory;
 
 import appeng.api.config.ActionItems;
 import appeng.api.config.Settings;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.me.common.MEStorageScreen;
@@ -45,8 +41,8 @@ import com.dloi.bulkterminal.net.PanelClientState;
  *       「配置可见类型」（KeyTypeSelectionButton，能量/物品/流体筛选）由
  *       {@link BulkTerminalMenu#canConfigureTypeFilter()} 返回 false 从源头移除；</li>
  *   <li>在垂直按钮栏最底部（最下面按钮的下方）加入「大宗盘管理」入口
- *       （{@link BulkManageButton}，压缩卡物品图标），直接打开管理子界面，不经过设置界面；
- *       「打开指南」按钮因此保持在按钮栏首位。</li>
+ *       （{@link BulkManageButton}：底图与图标均为 bulkterminal 自己的 GUI 贴图），
+ *       直接打开管理子界面，不经过设置界面；「打开指南」按钮因此保持在按钮栏首位。</li>
  * </ol>
  *
  * <p><b>按钮栏生命周期（已核实 19.2.18 字节码）：</b>垂直按钮栏在 AEBaseScreen 构造器中创建，
@@ -59,6 +55,7 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
 
     private ActionButton settingsButton;
     private BulkManageButton manageButton;
+    private final MarkBookmarksButton markBookmarksButton;
 
     /** 服务端同步的「被标记物品」集合（数量 0 也显示）。 */
     private final Set<AEKey> markedItems = new HashSet<>();
@@ -72,18 +69,20 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
     private Runnable originalViewListener;
     /** 是否已链式接管 Repo 的 view 更新监听器（防 init 重入重复链接导致递归）。 */
     private boolean viewListenerChained;
+    /** 已应用到主终端 Repo 的快照版本；独立于管理界面的 updated 消费标记。 */
+    private long seenSnapshotRevision;
 
     public BulkTerminalScreen(BulkTerminalMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        markBookmarksButton = new MarkBookmarksButton(menu.containerId);
+        widgets.add("markBookmarks", markBookmarksButton);
+        seenSnapshotRevision = PanelClientState.revision();
     }
 
     @Override
     public void init() {
+        markBookmarksButton.updateAvailability();
         super.init();
-
-        // 标记槽始终为空，悬停提示说明用途（走 AppEngSlot 的 empty tooltip）
-        menu.getMarkSlot().setEmptyTooltip(
-                () -> List.of(Component.literal("拖拽物品到此处打标记")));
 
         if (settingsButton == null) {
             settingsButton = new ActionButton(ActionItems.TERMINAL_SETTINGS, this::openSettings);
@@ -142,7 +141,14 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
     @Override
     public void containerTick() {
         super.containerTick();
+        markBookmarksButton.updateAvailability();
         enforceToolbarLayout();
+
+        long revision = PanelClientState.revision();
+        if (revision != seenSnapshotRevision) {
+            seenSnapshotRevision = revision;
+            repo.updateView();
+        }
     }
 
     /**
@@ -264,27 +270,14 @@ public class BulkTerminalScreen extends MEStorageScreen<BulkTerminalMenu> {
         }
     }
 
-    /** 从管理界面快照刷新「被标记物品」集合（filterId 非空的行）。 */
+    /** 从管理界面快照刷新「被标记物品」集合（包括完整数据组件）。 */
     private void refreshMarkedItems() {
         markedItems.clear();
         var snapshot = PanelClientState.peek();
         for (var row : snapshot.rows()) {
-            if (!row.filterId().isEmpty()) {
-                var key = itemKeyById(row.filterId());
-                if (key != null) {
-                    markedItems.add(key);
-                }
+            if (row.filterKey() != null) {
+                markedItems.add(row.filterKey());
             }
-        }
-    }
-
-    /** 字符串物品 ID → AEItemKey（解析失败返回 null）。 */
-    private static AEItemKey itemKeyById(String id) {
-        try {
-            var item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(null);
-            return item == null ? null : AEItemKey.of(item.getDefaultInstance());
-        } catch (Throwable t) {
-            return null;
         }
     }
 

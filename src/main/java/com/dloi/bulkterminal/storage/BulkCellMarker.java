@@ -1,10 +1,8 @@
 package com.dloi.bulkterminal.storage;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
@@ -22,11 +20,8 @@ import appeng.parts.AEBasePart;
 
 import com.dloi.bulkterminal.BulkTerminal;
 
-import gripe._90.megacells.definition.MEGAComponents;
-import gripe._90.megacells.definition.MEGAItems;
 import gripe._90.megacells.item.cell.BulkCellItem;
 import gripe._90.megacells.item.part.CellDockPart;
-import gripe._90.megacells.misc.CompressionService;
 
 /**
  * 负责「给未标记的大宗盘打 / 清标记」这一步，以及读取盘位的公开快照信息。

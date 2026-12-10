@@ -2,21 +2,24 @@ package com.dloi.bulkterminal.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 
-import appeng.client.gui.widgets.AE2Button;
-import appeng.core.AppEng;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import appeng.client.gui.widgets.AE2Button;
+
+import com.dloi.bulkterminal.BulkTerminal;
+
 /**
- * 纯展示的数值牌：外观与 AE2 原生按钮（AE2Button 用的 ae2:button 贴图）同款，
- * 但不响应点击、悬停与聚焦，不会高亮。
+ * 纯展示的数值牌：外观同 {@link BTButton}（{@code bulkterminal:manage_button}），
+ * 但不响应点击、悬停与聚焦，不会高亮；文字复用 AE2Button 的静态渲染。
  */
 class BTStatBadge extends Button {
-    /** 与 AE2Button.SPRITES 同源：AppEng.makeId("button") = ae2:button（写错 ID 会渲染成缺贴图洋红块） */
-    private static final ResourceLocation SPRITE = AppEng.makeId("button");
+    /** sprite id 对应 {@code textures/gui/sprites/manage_button.png} */
+    private static final ResourceLocation SPRITE = ResourceLocation.fromNamespaceAndPath(
+            BulkTerminal.MOD_ID, "manage_button");
 
     BTStatBadge(Component message, int x, int y, int width) {
         super(x, y, width, 16, message, b -> {
@@ -28,9 +31,7 @@ class BTStatBadge extends Button {
         RenderSystem.enableBlend();
         guiGraphics.blitSprite(SPRITE, getX(), getY(), width, height);
 
-        // 文字经 AE2Button 自己的渲染路径，与界面上其他按钮完全一致：
-        // fork 的 AE2Button 正常态 = 0xF2F2F2 白字、无阴影（禁用 0x413F54 / 悬停 0x517497），
-        // 参数 (内边距2, 正常态state=1)；自己另写颜色会和按钮不一致（真机踩过）
+        // 正常态 = 0xF2F2F2 白字、无阴影，参数 (内边距 2, 正常态 yOffset=1)
         AE2Button.renderButtonText(guiGraphics, Minecraft.getInstance().font, getMessage(),
                 getX() + 2, getY(), getX() + getWidth() - 2, getY() + getHeight(), 1, 0xFFF2F2F2);
     }

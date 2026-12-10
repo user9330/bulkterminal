@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class PanelClientState {
     private static volatile PanelSnapshotPayload latest = PanelSnapshotPayload.EMPTY;
     private static volatile boolean updated = false;
+    private static volatile long revision = 0;
 
     private PanelClientState() {
     }
@@ -21,10 +22,16 @@ public final class PanelClientState {
     public static void accept(PanelSnapshotPayload payload) {
         latest = payload;
         updated = true;
+        revision++;
     }
 
     public static PanelSnapshotPayload peek() {
         return latest;
+    }
+
+    /** 每次收到快照单调递增，不会被管理界面的 consumeUpdated 消费。 */
+    public static long revision() {
+        return revision;
     }
 
     public static boolean consumeUpdated() {
