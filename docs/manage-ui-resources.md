@@ -58,7 +58,7 @@
 2. 只改像素，不改画布尺寸；如确需改尺寸，同步更新相关 Java 常量与 `.png.mcmeta`。
 3. 放入 `src/main/resources/assets/bulkterminal/textures/gui/`（sprite 放 `sprites/` 子目录）。
 4. 运行中可用资源包**覆盖同一命名空间的同名路径**热重载验证（`F3+T`），不必每次完整构建。
-5. 完整构建需对应 JDK：`main`（MC 1.21.1）用 **JDK 21**，`port`（MC 26.1.2）用 **JDK 25**；
+5. 完整构建需对应 JDK：`mc/1.21.1`（MC 1.21.1）用 **JDK 21**，`port/26.1.2`（MC 26.1.2）用 **JDK 25**；
    `test/` 目录下有对应版本的 jar 供联调，**两个版本目录下的同名 jar 内容不同，不要互换**。
 
 ## 5. 许可
