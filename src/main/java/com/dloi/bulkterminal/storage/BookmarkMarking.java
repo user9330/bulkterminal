@@ -5,7 +5,6 @@ import java.util.WeakHashMap;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -65,15 +64,9 @@ public final class BookmarkMarking {
                 BulkTerminal.LOGGER.warn("收藏标记拒绝: 部件宿主为空");
                 return;
             }
-            var location = host.getLocation();
             var level = player.serverLevel();
-            var pos = location.getPos();
             // AE's native menu validity does not enforce this physical terminal range.
-            if (!location.isInWorld(level)
-                    || !level.hasChunkAt(pos)
-                    || level.getBlockEntity(pos) != host.getBlockEntity()
-                    || host.getPart(part.getSide()) != part
-                    || player.distanceToSqr(Vec3.atCenterOf(pos)) > 64
+            if (!menu.canMarkFromTerminal(player)
                     || payload.items().size() > MarkBookmarksPayload.MAX_ITEMS) {
                 BulkTerminal.LOGGER.warn("收藏标记拒绝: 位置/范围/条目数校验未通过");
                 return;

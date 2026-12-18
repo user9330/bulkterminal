@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.ITerminalHost;
@@ -134,6 +135,31 @@ public class BulkTerminalMenu extends MEStorageMenu {
     }
 
     /**
+     * 检查当前菜单是否仍指向连接中、物理位置与距离均合法的终端部件。
+     */
+    public boolean canMarkFromTerminal(ServerPlayer player) {
+        if (isClientSide() || !canInteractWithGrid() || !(getHost() instanceof BulkTerminalPart part)) {
+            return false;
+        }
+        var node = part.getGridNode();
+        if (node == null || !node.isActive()) {
+            return false;
+        }
+        var host = part.getHost();
+        if (host == null) {
+            return false;
+        }
+        var location = host.getLocation();
+        var level = player.serverLevel();
+        var pos = location.getPos();
+        return location.isInWorld(level)
+                && level.hasChunkAt(pos)
+                && level.getBlockEntity(pos) == host.getBlockEntity()
+                && host.getPart(part.getSide()) == part
+                && player.distanceToSqr(Vec3.atCenterOf(pos)) <= 64;
+    }
+
+    /**
      * 服务端处理一次拖拽标记。权限检查复用 AE2 终端自身的实时连接状态，
      * 并按菜单实例限流；冷却或断连时不进入扫描、反馈与快照链路。
      */
@@ -143,6 +169,9 @@ public class BulkTerminalMenu extends MEStorageMenu {
         }
 
         var serverPlayer = player();
+        if (!canMarkFromTerminal(serverPlayer)) {
+            return;
+        }
         long now = serverPlayer.serverLevel().getGameTime();
 
         if (now < nextMarkTick) {
