@@ -23,7 +23,6 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.IStorageProvider;
@@ -31,7 +30,6 @@ import appeng.api.storage.StorageCells;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.me.helpers.BaseActionSource;
 import appeng.me.storage.DriveWatcher;
-import appeng.parts.AEBasePart;
 
 import com.dloi.bulkterminal.BulkTerminal;
 import com.dloi.bulkterminal.net.PanelSnapshotPayload;
@@ -42,7 +40,6 @@ import gripe._90.megacells.definition.MEGAItems;
 import gripe._90.megacells.item.cell.BulkCellInventory;
 import gripe._90.megacells.item.cell.BulkCellItem;
 import gripe._90.megacells.item.part.CellDockPart;
-import gripe._90.megacells.misc.CompressionService;
 
 /**
  * 「大宗盘管理」的服务端操作层：快照、装/取压缩卡、切档位、一键转移。
@@ -307,17 +304,27 @@ public final class PanelOps {
      */
     public static void feedback(BulkTerminalPart part, @Nullable ServerPlayer player,
             List<String> info, List<String> warn) {
-        if (player != null) {
-            for (var line : info) {
-                player.displayClientMessage(Component.literal(line).withStyle(ChatFormatting.GREEN), false);
-            }
+        sendFeedback(player, info, warn);
+        sendSnapshot(part, player);
+    }
 
-            for (var line : warn) {
-                player.displayClientMessage(Component.literal(line).withStyle(ChatFormatting.YELLOW), false);
-            }
+    /** 仅发送聊天反馈，不重扫磁盘或下发完整快照。 */
+    private static void feedbackOnly(@Nullable ServerPlayer player, List<String> info, List<String> warn) {
+        sendFeedback(player, info, warn);
+    }
+
+    private static void sendFeedback(@Nullable ServerPlayer player, List<String> info, List<String> warn) {
+        if (player == null) {
+            return;
         }
 
-        sendSnapshot(part, player);
+        for (var line : info) {
+            player.displayClientMessage(Component.literal(line).withStyle(ChatFormatting.GREEN), false);
+        }
+
+        for (var line : warn) {
+            player.displayClientMessage(Component.literal(line).withStyle(ChatFormatting.YELLOW), false);
+        }
     }
 
     private static long countNetworkCards(IGrid grid) {
@@ -356,6 +363,7 @@ public final class PanelOps {
                 ps.priority(),
                 ps.hostDesc(),
                 filter == null ? "" : filter.getId().toString(),
+                filter,
                 stored == null ? "" : stored.getId().toString(),
                 BulkCellState.hasCompressionCard(stack),
                 BulkCellState.isMismatched(stack),
@@ -692,6 +700,9 @@ public final class PanelOps {
             if (accepted > 0) {
                 moved.add(Component.translatable("gui.bulkterminal.status_moved_item",
                         key.getDisplayName().getString(), accepted, target.hostDesc()).getString());
+                if (target.entry() != null) {
+                    marker(part).refreshAndSave(target.entry());
+                }
             }
 
             if (accepted < amount) {
@@ -917,6 +928,9 @@ public final class PanelOps {
             if (accepted > 0) {
                 moved.add(Component.translatable("gui.bulkterminal.status_moved_item",
                         key.getDisplayName().getString(), accepted, target.hostDesc()).getString());
+                if (target.entry() != null) {
+                    marker(part).refreshAndSave(target.entry());
+                }
             }
 
             if (accepted < amount) {
@@ -943,6 +957,73 @@ public final class PanelOps {
         } else {
             feedback(part, player, moved, warn);
         }
+    }
+
+    // ===== JEI 拖拽标记 =====
+
+    /**
+     * 从终端物品显示区域拖入物品时调用：先按自动存入的同一语义去重，
+     * 再把物品标记到优先级最高的空闲大宗盘。
+     *
+     * <p>缓存失效、重复接管判定和选盘顺序均镜像 {@link BulkOnlyStorage#insert}：
+     * filter、存量，以及装压缩卡时的同压缩链都视为已经接管，不能再占用新空盘。
+     */
+    public static void markToFreeCell(BulkTerminalPart part, @Nullable ServerPlayer player, AEItemKey key) {
+        var storage = part.getBulkInventory();
+
+        if (storage == null) {
+            feedbackOnly(player, List.of(), List.of("终端存储视图尚未初始化"));
+            return;
+        }
+
+        // 与自动存入一样先强制重扫，避免并发挂载变化或旧缓存造成重复占盘。
+        storage.invalidate();
+        var entries = storage.entries();
+        var marker = storage.marker();
+
+        if (marker.isAlreadyMarkedOrStoring(entries, key)) {
+            feedbackOnly(player, List.of(), List.of("该物品已由大宗盘接管，已跳过标记。"));
+            return;
+        }
+
+        // entries 已按优先级降序；canMark 与自动存入共用组件直读判定。
+        var target = entries.stream()
+                .filter(marker::canMark)
+                .findFirst()
+                .orElse(null);
+
+        if (target == null) {
+            feedbackOnly(player, List.of(), List.of("没有可标记的空闲大宗盘"));
+            return;
+        }
+
+        var hostDesc = hostDescription(target.node());
+
+        if (!marker.mark(target, key)) {
+            feedbackOnly(player, List.of(), List.of("标记失败：找不到可标记的空闲大宗盘"));
+            return;
+        }
+
+        storage.invalidate();
+        feedback(part, player, List.of(
+                "已将 " + key.getDisplayName().getString() + " 标记到 " + hostDesc), List.of());
+    }
+
+    /** 按挂载节点生成与管理列表一致的宿主描述。 */
+    private static String hostDescription(IGridNode node) {
+        var owner = node.getOwner();
+
+        if (owner instanceof DriveBlockEntity drive) {
+            return Component.translatable("gui.bulkterminal.host_drive",
+                    drive.getBlockPos().toShortString()).getString();
+        }
+
+        if (owner instanceof CellDockPart dock) {
+            return Component.translatable("gui.bulkterminal.host_dock",
+                    dock.getHost().getLocation().getPos().toShortString()).getString();
+        }
+
+        return "大宗盘";
     }
 
     // ===== 杂项 =====

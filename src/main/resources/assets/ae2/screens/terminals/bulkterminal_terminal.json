@@ -2,6 +2,14 @@
   "$schema": "../schema.json",
   "includes": ["terminal.json"],
   "helpTopic": "bulkterminal:bulk_terminal.md",
+  "widgets": {
+    "markBookmarks": {
+      "left": 171,
+      "top": -5,
+      "width": 20,
+      "height": 20
+    }
+  },
   "terminalStyle": {
     "supportsAutoCrafting": false
   }

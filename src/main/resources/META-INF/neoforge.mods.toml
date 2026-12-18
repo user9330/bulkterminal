@@ -48,3 +48,11 @@ modId = "megacells"
 type = "required"
 versionRange = "[4.11.0,)"
 ordering = "AFTER"
+
+# JEI 只提供客户端拖拽标记入口；未安装时本模组其它功能照常加载
+[[dependencies.bulkterminal]]
+modId = "jei"
+type = "optional"
+versionRange = "[19.27.0.339,20)"
+ordering = "AFTER"
+side = "CLIENT"

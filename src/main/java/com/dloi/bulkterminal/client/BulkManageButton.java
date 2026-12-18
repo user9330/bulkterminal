@@ -1,25 +1,58 @@
 package com.dloi.bulkterminal.client;
 
-import appeng.client.gui.Icon;
-import appeng.client.gui.widgets.IconButton;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import appeng.client.gui.style.Blitter;
 
 /**
- * 终端工具栏上的「压缩管理」入口按钮：AE2 原生 {@link IconButton}（与「打开指南」按钮同基类、
- * 同一条渲染路径——底图、图标、tooltip 全部由 AE2 自己绘制）。
- * 图标 = {@link Icon#VIEW_MODE_ALL}（states.png 32,16，用户指定）。
+ * 终端工具栏上的「压缩管理」入口按钮：16×16 点击区，底图为 18×20 三态
+ * {@code manage_entry_bg*.png}，图标为 16×16 {@code manage_icon.png}（源自用户提供的
+ * {@code GUI/管理页面按钮.png}，原字节复制）。
  *
- * <p>历史上曾用自绘贴图（BTPictureButton + Blitter.texture），在主终端的工具栏上不渲染
- * （tooltip 能出、按钮本体看不见），换成 fork 自己的 IconButton 基类后与其它工具栏按钮同路径。
+ * <p>绘制坐标照 AE2 {@code IconButton}：底图 {@code (x-1, y+hover)} 18×20、
+ * 图标 {@code (x, y+1+hover)}，悬停整体下移 1px，才不会与相邻工具栏按钮错位。
  */
-public class BulkManageButton extends IconButton {
+public class BulkManageButton extends BTPictureButton {
+    private static final ResourceLocation BG = texture("manage_entry_bg.png");
+    private static final ResourceLocation BG_FOCUS = texture("manage_entry_bg_focus.png");
+    private static final ResourceLocation BG_HOVER = texture("manage_entry_bg_hover.png");
+    private static final ResourceLocation ICON = texture("manage_icon.png");
+
     public BulkManageButton(Runnable onPress) {
-        super(b -> onPress.run());
-        setMessage(Component.translatable("gui.bulkterminal.manage_open"));
+        super(Component.translatable("gui.bulkterminal.manage_open"), b -> onPress.run());
+        this.width = 16;
+        this.height = 16;
     }
 
     @Override
-    protected Icon getIcon() {
-        return Icon.VIEW_MODE_ALL;
+    public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        // 悬停优先，其余按聚焦/普通；与 AE2 工具栏按钮的三态选择顺序一致
+        var background = isHovered() ? BG_HOVER : isFocused() ? BG_FOCUS : BG;
+        int yOffset = isHovered() ? 1 : 0;
+
+        var blitter = Blitter.texture(background, 18, 20)
+                .src(0, 0, 18, 20)
+                .dest(getX() - 1, getY() + yOffset, 18, 20)
+                .zOffset(2);
+
+        if (!active) {
+            blitter.opacity(0.5f);
+        }
+
+        blitter.blit(guiGraphics);
+
+        // 图标 16×16 居中于底图，悬停时与底图一起下移
+        var icon = Blitter.texture(ICON, 16, 16)
+                .src(0, 0, 16, 16)
+                .dest(getX(), getY() + 1 + yOffset, 16, 16)
+                .zOffset(3);
+
+        if (!active) {
+            icon.opacity(0.5f);
+        }
+
+        icon.blit(guiGraphics);
     }
 }

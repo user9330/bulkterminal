@@ -1,6 +1,7 @@
 package com.dloi.bulkterminal.storage;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -8,6 +9,7 @@ import net.minecraft.network.chat.Component;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -252,13 +254,21 @@ public final class BulkOnlyStorage implements MEStorage {
      * 该物品是否被大宗体系接管：存在某个大宗盘标记或存有它。
      */
     private boolean isManaged(AEKey what) {
-        if (!(what instanceof AEItemKey)) {
+        if (!(what instanceof AEItemKey itemKey)) {
             return false;
         }
 
+        var visited = new HashSet<IGridNode>();
+
         for (var entry : scanner.entries()) {
-            if (entry.cell().isPreferredStorageFor(what, null)) {
-                return true;
+            if (!visited.add(entry.node())) {
+                continue;
+            }
+
+            for (var stack : marker.locateAllBulkStacks(entry)) {
+                if (BulkCellState.claims(stack, itemKey)) {
+                    return true;
+                }
             }
         }
 

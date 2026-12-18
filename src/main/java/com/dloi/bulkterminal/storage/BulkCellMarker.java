@@ -1,10 +1,8 @@
 package com.dloi.bulkterminal.storage;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
@@ -22,11 +20,8 @@ import appeng.parts.AEBasePart;
 
 import com.dloi.bulkterminal.BulkTerminal;
 
-import gripe._90.megacells.definition.MEGAComponents;
-import gripe._90.megacells.definition.MEGAItems;
 import gripe._90.megacells.item.cell.BulkCellItem;
 import gripe._90.megacells.item.part.CellDockPart;
-import gripe._90.megacells.misc.CompressionService;
 
 /**
  * 负责「给未标记的大宗盘打 / 清标记」这一步，以及读取盘位的公开快照信息。
@@ -201,7 +196,13 @@ public final class BulkCellMarker {
     /**
      * 强制宿主丢弃单元格实例缓存，下次挂载时按 ItemStack 组件重建 {@link BulkCellInventory}。
      *
-     * <p>旧版本（AE2 &lt; 19.2.18）没有该缓存字段，反射找不到时直接忽略——
+     * <p>{@code getDeclaredField} 只查「该类自己声明的字段」，而宿主可能是
+     * {@code DriveBlockEntity} / {@code CellDockPart} 的<b>子类</b>（例如 ExtendedAE 的
+     * ExDrive），此时父类的私有 {@code isCached} 字段对子类不可见，直接
+     * {@code getDeclaredField} 会抛 {@link NoSuchFieldException} 被静默吞掉、导致永不重建。
+     * 因此这里沿继承链逐层向上查找该字段。
+     *
+     * <p>整条继承链都没有该字段时（旧版本 AE2 &lt; 19.2.18，无缓存机制）直接忽略——
      * 那时 {@code updateState()} 本身就是无条件重建的。
      */
     private static void forceCellRebuild(@Nullable Object owner) {
@@ -209,14 +210,18 @@ public final class BulkCellMarker {
             return;
         }
 
-        try {
-            var field = owner.getClass().getDeclaredField("isCached");
-            field.setAccessible(true);
-            field.setBoolean(owner, false);
-        } catch (NoSuchFieldException ignored) {
-            // 无缓存机制的版本，无需处理
-        } catch (Throwable t) {
-            LOGGER.warn("丢弃宿主单元格缓存失败：{}", owner.getClass().getName(), t);
+        for (Class<?> clazz = owner.getClass(); clazz != null; clazz = clazz.getSuperclass()) {
+            try {
+                var field = clazz.getDeclaredField("isCached");
+                field.setAccessible(true);
+                field.setBoolean(owner, false);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                // 该层没有 isCached，继续向父类查找
+            } catch (Throwable t) {
+                LOGGER.warn("丢弃宿主单元格缓存失败：{}", owner.getClass().getName(), t);
+                return;
+            }
         }
     }
 

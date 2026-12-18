@@ -3,9 +3,14 @@ package com.dloi.bulkterminal.net;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.network.FriendlyByteBuf;
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 
 import com.dloi.bulkterminal.BulkTerminal;
 
@@ -13,8 +18,9 @@ import com.dloi.bulkterminal.BulkTerminal;
  * 服务端 → 客户端的「大宗盘管理」界面快照：网络卡数、开关/阈值、每块盘一行。
  * 操作反馈不走快照，由服务端直接发聊天框（见 PanelOps.feedback）。
  *
- * <p>物品一律以 ID 字符串传输（空串 = 无），客户端自行解析图标；
- * display 行格式为 {@code itemId|count}（已按档位发布，与终端可见内容一致）。
+ * <p>管理界面仍以物品 ID 字符串显示和搜索（空串 = 无）；filterKey 额外保留完整物品组件，
+ * 供主终端为零库存标记物品构造精确条目。display 行格式为 {@code itemId|count}
+ * （已按档位发布，与终端可见内容一致）。
  */
 public record PanelSnapshotPayload(
         long cards,
@@ -28,7 +34,7 @@ public record PanelSnapshotPayload(
     public static final Type<PanelSnapshotPayload> TYPE =
             new Type<>(BulkTerminal.makeId("panel_snapshot"));
 
-    public static final StreamCodec<FriendlyByteBuf, PanelSnapshotPayload> STREAM_CODEC =
+    public static final StreamCodec<RegistryFriendlyByteBuf, PanelSnapshotPayload> STREAM_CODEC =
             StreamCodec.ofMember(PanelSnapshotPayload::write, PanelSnapshotPayload::read);
 
     /**
@@ -42,6 +48,7 @@ public record PanelSnapshotPayload(
             int priority,
             String host,
             String filterId,
+            @Nullable AEItemKey filterKey,
             String storedId,
             boolean hasCard,
             boolean mismatch,
@@ -51,10 +58,11 @@ public record PanelSnapshotPayload(
             List<String> display,
             int id) {
 
-        private void write(FriendlyByteBuf buf) {
+        private void write(RegistryFriendlyByteBuf buf) {
             buf.writeVarInt(priority);
             buf.writeUtf(host);
             buf.writeUtf(filterId);
+            AEKey.OPTIONAL_STREAM_CODEC.encode(buf, filterKey);
             buf.writeUtf(storedId);
             buf.writeBoolean(hasCard);
             buf.writeBoolean(mismatch);
@@ -65,11 +73,12 @@ public record PanelSnapshotPayload(
             buf.writeVarInt(id);
         }
 
-        private static Row read(FriendlyByteBuf buf) {
+        private static Row read(RegistryFriendlyByteBuf buf) {
             return new Row(
                     buf.readVarInt(),
                     buf.readUtf(),
                     buf.readUtf(),
+                    readFilterKey(buf),
                     buf.readUtf(),
                     buf.readBoolean(),
                     buf.readBoolean(),
@@ -79,9 +88,24 @@ public record PanelSnapshotPayload(
                     readStrings(buf),
                     buf.readVarInt());
         }
+
+        @Nullable
+        private static AEItemKey readFilterKey(RegistryFriendlyByteBuf buf) {
+            var key = AEKey.OPTIONAL_STREAM_CODEC.decode(buf);
+
+            if (key == null) {
+                return null;
+            }
+
+            if (key instanceof AEItemKey itemKey) {
+                return itemKey;
+            }
+
+            throw new IllegalArgumentException("Panel filter key is not an item key: " + key);
+        }
     }
 
-    private static void writeStrings(FriendlyByteBuf buf, List<String> strings) {
+    private static void writeStrings(RegistryFriendlyByteBuf buf, List<String> strings) {
         buf.writeVarInt(strings.size());
 
         for (var s : strings) {
@@ -89,7 +113,7 @@ public record PanelSnapshotPayload(
         }
     }
 
-    private static List<String> readStrings(FriendlyByteBuf buf) {
+    private static List<String> readStrings(RegistryFriendlyByteBuf buf) {
         int size = buf.readVarInt();
         var result = new ArrayList<String>(size);
 
@@ -100,7 +124,7 @@ public record PanelSnapshotPayload(
         return result;
     }
 
-    private void write(FriendlyByteBuf buf) {
+    private void write(RegistryFriendlyByteBuf buf) {
         buf.writeVarLong(cards);
         buf.writeBoolean(autoMark);
         buf.writeVarLong(threshold);
@@ -111,7 +135,7 @@ public record PanelSnapshotPayload(
         }
     }
 
-    private static PanelSnapshotPayload read(FriendlyByteBuf buf) {
+    private static PanelSnapshotPayload read(RegistryFriendlyByteBuf buf) {
         return new PanelSnapshotPayload(
                 buf.readVarLong(),
                 buf.readBoolean(),
@@ -119,7 +143,7 @@ public record PanelSnapshotPayload(
                 readRows(buf));
     }
 
-    private static List<Row> readRows(FriendlyByteBuf buf) {
+    private static List<Row> readRows(RegistryFriendlyByteBuf buf) {
         int size = buf.readVarInt();
         var result = new ArrayList<Row>(size);
 

@@ -12,6 +12,7 @@ import guideme.PageAnchor;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,12 +26,11 @@ import appeng.api.stacks.AEKey;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.me.search.RepoSearch;
 import appeng.client.gui.style.Blitter;
-import appeng.client.gui.widgets.AE2Button;
-import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.GridInventoryEntry;
 
+import com.dloi.bulkterminal.BulkTerminal;
 import com.dloi.bulkterminal.menu.BulkTerminalMenu;
 import com.dloi.bulkterminal.net.PanelClientState;
 import com.dloi.bulkterminal.net.PanelSnapshotPayload;
@@ -59,18 +59,29 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
     private static final int BG_BORDER = 4;
     private static final int BG_TILE = BG_SIZE - 2 * BG_BORDER;
 
+    /**
+     * 滚动条皮肤：仍用 AE2 {@link Scrollbar} 的拖拽/滚轮/翻页行为，
+     * 只把 sprite 换成本模组 GUI sprite（{@code assets/bulkterminal/textures/gui/sprites/manage_scroller*.png}）。
+     */
+    private static final Scrollbar.Style MANAGE_SCROLLBAR_STYLE = Scrollbar.Style.create(
+            ResourceLocation.fromNamespaceAndPath(BulkTerminal.MOD_ID, "manage_scroller"),
+            ResourceLocation.fromNamespaceAndPath(BulkTerminal.MOD_ID, "manage_scroller_disabled"));
+
     private final Scrollbar scrollbar;
     private PanelSnapshotPayload data = PanelClientState.peek();
     private boolean sentInitialRefresh;
     private int lastScroll;
 
-    private AE2Button autoMarkButton;
-    private AE2Button transferButton;
-    private AETextField thresholdBox;
+    private BTButton autoMarkButton;
+    private BTButton transferButton;
+    private BTTextField thresholdBox;
     private final List<AbstractWidget> rowWidgets = new ArrayList<>();
 
-    /** 搜索框 = AE2 原生 AETextField（与终端搜索框同源），命名控件，位置/尺寸由样式 JSON 维护 */
-    private AETextField searchField;
+    /**
+     * 搜索框 = 本模组 BTTextField（视觉资源在 bulkterminal，交互沿用 AE2 文本框语义），
+     * 命名控件，位置/尺寸由样式 JSON 维护
+     */
+    private BTTextField searchField;
     private String searchFilter = "";
     /** 搜索过滤后的可见行 → 数据行下标；空搜索时是全量映射 */
     private List<Integer> view = List.of();
@@ -113,20 +124,32 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
         // 自绘文字走 AE2 前景层：工具提示在前景层之后绘制，永远盖在内容之上（不得改回 render() 里直接画）
         widgets.add("btForeground", new BTScreenForeground(this::drawForegroundContent));
 
-        // AE2 原生滚动条：BIG 样式 = 终端同款，经 WidgetContainer 原生注册路径
-        scrollbar = widgets.addScrollBar("scrollbar", Scrollbar.BIG);
+        // 滚动条：保留 AE2 Scrollbar 的全部交互行为，只把皮肤换成本模组 sprite
+        scrollbar = widgets.addScrollBar("scrollbar", MANAGE_SCROLLBAR_STYLE);
 
-        // 搜索框 = AE2 原生 AETextField，经 addTextField 与终端搜索框同一路径注册；
-        // 位置/尺寸由样式 JSON "search" 条目给出（原生边框贴图高 12px，条目高度必须是 12，
-        // 拉高会让原版黑框从 AE2 边框下缘露出来，看起来像两个框叠在一起）
-        searchField = widgets.addTextField("search");
+        // 搜索框：本模组 BTTextField，经 widgets.add 注册后由 WidgetContainer 按样式 JSON 的
+        // "search" 条目 move/resize（原生边框贴图高 12px，条目高度必须是 12，
+        // 拉高会让 EditBox 内容区超出边框，看起来像两个框叠在一起）。
+        // 构造期 Screen.font 尚未赋值，与 WidgetContainer.addTextField 一样取 Minecraft 的字体。
+        searchField = new BTTextField(style, Minecraft.getInstance().font, 0, 0, 0, 0);
+        widgets.add("search", searchField);
 
-        // 阈值输入同走 addTextField 原生路径（setBordered(false) + 白字 + AE2 选区色）
-        thresholdBox = widgets.addTextField("threshold");
+        // 阈值输入：同一个 BTTextField 实现，样式条目 "threshold"
+        thresholdBox = new BTTextField(style, Minecraft.getInstance().font, 0, 0, 0, 0);
+        widgets.add("threshold", thresholdBox);
 
         // 命名控件只能注册一次：AEBaseScreen.init 每次只会重新 populate，
         // WidgetContainer 的 id 表不随 rebuildWidgets 清空，重复注册会崩 Duplicate id
         addBackButton();
+    }
+
+    /**
+     * 管理页不显示 AE2 垂直工具栏（help 已禁用，本页也没有工具栏按钮）。
+     * 覆写只返回 false，在 AEBaseScreen 构造器里被调用时没有依赖任何子类状态，安全。
+     */
+    @Override
+    protected boolean shouldAddToolbar() {
+        return false;
     }
 
     @Override
@@ -528,12 +551,13 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
 
     private void addBackButton() {
         var label = menu.getHost().getMainMenuIcon().getHoverName();
+        // 本模组返回键：底图/箭头全部来自 bulkterminal 资源（见 ManageBackButton）
         widgets.add("back", new ManageBackButton(label, btn -> returnToParent()));
     }
 
     private void buildStaticWidgets() {
-        // 所有按钮用 AE2 原生 AE2Button（eaep 上传映射同款的平面浅紫底 + 深色文字）
-        autoMarkButton = new AE2Button(leftPos + 8, topPos + 22, 96, 16, automarkLabel(), b -> {
+        // 管理页按钮统一用 BTButton：视觉是本模组 manage_button* sprite，文字/禁用/悬停色沿用 AE2Button
+        autoMarkButton = new BTButton(leftPos + 8, topPos + 22, 96, 16, automarkLabel(), b -> {
             menu.panelSetAutoMark(!data.autoMark());
             data = new PanelSnapshotPayload(data.cards(), !data.autoMark(), data.threshold(), data.rows());
             autoMarkButton.setMessage(automarkLabel());
@@ -564,7 +588,7 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
         addRenderableWidget(transferButton);
 
         // 搜索框：按压缩链任意一档物品名/ID（或 #盘号）过滤磁盘行，输入即时生效；
-        // 空态提示由 AETextField 的 setPlaceholder 负责
+        // 空态提示由 BTTextField 的 setPlaceholder 负责
         searchField.setMaxLength(60);
         searchField.setPlaceholder(Component.translatable("gui.bulkterminal.search_hint"));
         searchField.setValue(searchFilter);
@@ -619,19 +643,19 @@ public class BulkCellManageScreen extends AESubScreen<BulkTerminalMenu, BulkTerm
             boolean operable = !row.mismatch();
 
             if (operable && row.chain().size() > 1) {
-                var down = new AE2Button(leftPos + 122, y + 10, 14, 14,
+                var down = new BTButton(leftPos + 122, y + 10, 14, 14,
                         Component.literal("<"), b -> menu.panelCycleCutoff(row.id(), -1));
                 down.active = row.cutoff() > 0;
                 rowWidgets.add(down);
 
-                var up = new AE2Button(leftPos + 156, y + 10, 14, 14,
+                var up = new BTButton(leftPos + 156, y + 10, 14, 14,
                         Component.literal(">"), b -> menu.panelCycleCutoff(row.id(), 1));
                 up.active = row.cutoff() < row.chain().size() - 1;
                 rowWidgets.add(up);
             }
 
             if (operable) {
-                var cardBtn = new AE2Button(leftPos + 178, y + 10, 34, 14,
+                var cardBtn = new BTButton(leftPos + 178, y + 10, 34, 14,
                         Component.translatable(row.hasCard()
                                 ? "gui.bulkterminal.take_card" : "gui.bulkterminal.install_card"),
                         b -> {
